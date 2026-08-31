@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Ayo Susun Angka!</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        candy: { pink: '#ff6b9d', purple: '#c44dff', blue: '#4dc9ff', green: '#51cf66', yellow: '#ffd43b', orange: '#ff922b' }
+                    },
+                    fontFamily: { fun: ['"Comic Sans MS"', 'cursive', 'sans-serif'] }
+                }
+            }
+        }
+    </script>
+    <style>
+        @keyframes bounce-in {
+            0% {
+                transform: scale(0.3);
+                opacity: 0;
+            }
+
+            50% {
+                transform: scale(1.05);
+            }
+
+            70% {
+                transform: scale(0.9);
+            }
+
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        @keyframes pop {
+            0% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.2);
+            }
+
+            100% {
+                transform: scale(1);
+            }
+        }
+
+        @keyframes shake {
+
+            0%,
+            100% {
+                transform: translateX(0);
+            }
+
+            20%,
+            60% {
+                transform: translateX(-6px);
+            }
+
+            40%,
+            80% {
+                transform: translateX(6px);
+            }
+        }
+
+        @keyframes float {
+
+            0%,
+            100% {
+                transform: translateY(0);
+            }
+
+            50% {
+                transform: translateY(-10px);
+            }
+        }
+
+        @keyframes confetti-fall {
+            0% {
+                transform: translateY(-10px) rotate(0deg);
+                opacity: 1;
+            }
+
+            100% {
+                transform: translateY(100vh) rotate(720deg);
+                opacity: 0;
+            }
+        }
+
+        @keyframes star-spin {
+            0% {
+                transform: rotate(0deg) scale(0);
+                opacity: 0;
+            }
+
+            50% {
+                transform: rotate(180deg) scale(1.2);
+                opacity: 1;
+            }
+
+            100% {
+                transform: rotate(360deg) scale(1);
+                opacity: 1;
+            }
+        }
+
+        .animate-bounce-in {
+            animation: bounce-in 0.5s ease-out;
+        }
+
+        .animate-pop {
+            animation: pop 0.3s ease-out;
+        }
+
+        .animate-shake {
+            animation: shake 0.4s ease-out;
+        }
+
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+
+        .animate-star-spin {
+            animation: star-spin 0.6s ease-out forwards;
+        }
+
+        .confetti-piece {
+            position: fixed;
+            width: 12px;
+            height: 12px;
+            border-radius: 2px;
+            animation: confetti-fall 2s ease-in forwards;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        input:focus {
+            outline: none;
+            box-shadow: 0 0 0 4px rgba(77, 201, 255, 0.5);
+        }
+
+        /* Hide number input spinners */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+    </style>
+</head>
+
+<body class="min-h-screen bg-gradient-to-br from-yellow-100 via-pink-100 to-blue-100 font-fun overflow-x-hidden">
+
+    <!-- Decorative floating animals -->
+    <div class="fixed top-2 left-2 w-16 h-16 md:w-20 md:h-20 animate-float opacity-60 pointer-events-none"
+        style="animation-delay: 0s;">
+        <img src="asset/img/row-1-column-1.jpg" alt="owl" class="w-full h-full object-contain drop-shadow-lg">
+    </div>
+    <div class="fixed top-2 right-2 w-16 h-16 md:w-20 md:h-20 animate-float opacity-60 pointer-events-none"
+        style="animation-delay: 1s;">
+        <img src="asset/img/row-1-column-2.jpg" alt="tiger" class="w-full h-full object-contain drop-shadow-lg">
+    </div>
+    <div class="fixed bottom-2 left-2 w-14 h-14 md:w-18 md:h-18 animate-float opacity-60 pointer-events-none"
+        style="animation-delay: 0.5s;">
+        <img src="asset/img/row-2-column-2.jpg" alt="frog" class="w-full h-full object-contain drop-shadow-lg">
+    </div>
+    <div class="fixed bottom-2 right-2 w-14 h-14 md:w-18 md:h-18 animate-float opacity-60 pointer-events-none"
+        style="animation-delay: 1.5s;">
+        <img src="asset/img/row-2-column-3.jpg" alt="horse" class="w-full h-full object-contain drop-shadow-lg">
+    </div>
+
+    <!-- Main container -->
+    <div class="min-h-screen flex flex-col items-center justify-center px-4 py-8 relative z-10">
+
+        <!-- Title -->
+        <div class="text-center mb-6 animate-bounce-in">
+            <h1 class="text-4xl md:text-5xl font-bold text-purple-500 drop-shadow-sm">Ayo Susun Angkanya Rayya!</h1>
+            <p class="text-lg md:text-xl text-pink-400 mt-2">Lengkapi angka yang hilang ya!</p>
+        </div>
+
+        <!-- Score, Timer & Level -->
+        <div class="flex items-center gap-4 mb-6 flex-wrap justify-center">
+            <div class="flex items-center gap-2 bg-white/80 rounded-full px-5 py-2 shadow-md">
+                <span class="text-2xl">&#11088;</span>
+                <span id="score" class="text-2xl font-bold text-yellow-500">0</span>
+            </div>
+            <div class="flex items-center gap-2 bg-white/80 rounded-full px-5 py-2 shadow-md">
+                <span class="text-2xl">&#9201;</span>
+                <span id="timer" class="text-2xl font-bold text-blue-500">00:00</span>
+            </div>
+            <div class="flex items-center gap-2 bg-white/80 rounded-full px-5 py-2 shadow-md">
+                <span class="text-2xl">&#127942;</span>
+                <span class="text-sm text-gray-500">Soal</span>
+                <span id="question-num" class="text-2xl font-bold text-purple-500">1</span>
+            </div>
+        </div>
+
+        <!-- Game Card -->
+        <div id="game-card"
+            class="bg-white rounded-3xl shadow-2xl p-3 md:p-8 w-full max-w-3xl relative overflow-hidden">
+            <!-- Decorative shapes -->
+            <div class="absolute -top-4 -right-4 w-20 h-20 bg-yellow-200 rounded-full opacity-40"></div>
+            <div class="absolute -bottom-6 -left-6 w-24 h-24 bg-pink-200 rounded-full opacity-40"></div>
+
+            <!-- Instruct -->
+            <div class="text-center mb-8 relative z-10">
+                <p id="instruction" class="text-xl md:text-2xl text-gray-600 font-semibold">Lengkapi angka yang hilang!
+                </p>
+            </div>
+
+            <!-- Number row -->
+            <div id="number-row" class="flex flex-nowrap items-center justify-center gap-1 md:gap-3 mb-6 relative z-10">
+                <!-- Numbers and inputs rendered by JS -->
+            </div>
+
+            <!-- Feedback area -->
+            <div id="feedback" class="text-center h-16 flex items-center justify-center relative z-10">
+                <!-- Feedback text and animation rendered by JS -->
+            </div>
+        </div>
+
+        <!-- Mascot area (bottom center) -->
+        <div id="mascot-area" class="mt-6 flex items-center justify-center gap-4">
+            <img id="mascot-1" src="asset/img/row-1-column-3.jpg" alt="elephant"
+                class="w-14 h-14 md:w-20 md:h-20 object-contain drop-shadow-md">
+            <img id="mascot-2" src="asset/img/row-1-column-1.jpg" alt="owl"
+                class="w-14 h-14 md:w-20 md:h-20 object-contain drop-shadow-md">
+            <img id="mascot-3" src="asset/img/row-1-column-1.jpg" alt="owl"
+                class="w-14 h-14 md:w-20 md:h-20 object-contain drop-shadow-md">
+        </div>
+    </div>
+
+    <script src="js/game.js"></script>
+</body>
+
+</html>

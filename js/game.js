@@ -1,0 +1,418 @@
+// Game State
+const MAX_QUESTIONS = 20;
+const state = {
+    score: 0,
+    questionNum: 0,
+    currentSequence: [],   // full ascending sequence
+    blanks: [],            // indices that are blanks
+    answers: [],           // correct answers for blanks
+    inputRefs: [],         // DOM input references
+    isChecking: false,     // prevent double-fire
+    isGameOver: false,     // victory state
+    timerSeconds: 0,       // elapsed seconds
+    timerInterval: null,   // setInterval ID
+};
+
+// Audio from assets
+const sfxCorrect = [new Audio('asset/music/berhasil_1.mp3'), new Audio('asset/music/berhasil_2.mp3')];
+const sfxWrong = new Audio('asset/music/salah_jawab.mp3');
+const sfxFinish = new Audio('asset/music/berhasil_finish.mp3');
+const sfxOpening = new Audio('asset/music/opening.mp3');
+const bgMusic = new Audio('asset/music/backsong.mp3');
+bgMusic.loop = true;
+bgMusic.volume = 0.15;
+
+function playCorrect() {
+    try { sfxCorrect[Math.floor(Math.random() * 2)].play(); } catch (_) {}
+}
+
+function playWrong() {
+    try { sfxWrong.currentTime = 0; sfxWrong.play(); } catch (_) {}
+}
+
+function playFinish() {
+    try { bgMusic.volume = 0; sfxFinish.play(); } catch (_) {}
+}
+
+function playOpening() {
+    try { sfxOpening.play(); bgMusic.currentTime = 0; bgMusic.play(); } catch (_) {}
+}
+
+// DOM refs
+let numberRow = document.getElementById('number-row');
+let feedbackEl = document.getElementById('feedback');
+const scoreEl = document.getElementById('score');
+const questionNumEl = document.getElementById('question-num');
+const timerEl = document.getElementById('timer');
+const gameCard = document.getElementById('game-card');
+
+// ─── Timer ────────────────────────────────────────────────────
+
+function formatTime(seconds) {
+    const m = String(Math.floor(seconds / 60)).padStart(2, '0');
+    const s = String(seconds % 60).padStart(2, '0');
+    return `${m}:${s}`;
+}
+
+function startTimer() {
+    state.timerSeconds = 0;
+    timerEl.textContent = '00:00';
+    state.timerInterval = setInterval(() => {
+        state.timerSeconds++;
+        timerEl.textContent = formatTime(state.timerSeconds);
+    }, 1000);
+}
+
+function stopTimer() {
+    clearInterval(state.timerInterval);
+    state.timerInterval = null;
+}
+
+function showStartScreen() {
+    numberRow.innerHTML = '';
+    feedbackEl.innerHTML = '';
+    gameCard.innerHTML = `
+        <div class="absolute -top-4 -right-4 w-20 h-20 bg-yellow-200 rounded-full opacity-40"></div>
+        <div class="absolute -bottom-6 -left-6 w-24 h-24 bg-pink-200 rounded-full opacity-40"></div>
+        <div class="relative z-10 flex flex-col items-center text-center py-8">
+            <div class="text-5xl mb-4 animate-float">&#127942;</div>
+            <h2 class="text-2xl md:text-3xl font-bold text-purple-500 mb-2">Siap Bermain?</h2>
+            <p class="text-lg text-gray-500 mb-6">Lengkapi angka yang hilang!</p>
+            <button id="btn-start" class="bg-green-400 hover:bg-green-500 text-white text-xl font-bold py-4 px-10 rounded-full shadow-lg transition-all duration-200 active:scale-95 animate-bounce-in">
+                Mulai! &#127918;
+            </button>
+        </div>
+    `;
+    document.getElementById('btn-start').addEventListener('click', startGame);
+}
+
+function startGame() {
+    playOpening();
+    // Rebuild game card inner HTML to game structure
+    gameCard.innerHTML = `
+        <div class="absolute -top-4 -right-4 w-20 h-20 bg-yellow-200 rounded-full opacity-40"></div>
+        <div class="absolute -bottom-6 -left-6 w-24 h-24 bg-pink-200 rounded-full opacity-40"></div>
+        <div class="text-center mb-6 relative z-10">
+            <p id="instruction" class="text-lg md:text-2xl text-gray-600 font-semibold">Lengkapi angka yang hilang!</p>
+        </div>
+        <div id="number-row" class="flex flex-nowrap items-center justify-center gap-1 md:gap-3 mb-6 relative z-10"></div>
+        <div id="feedback" class="text-center h-14 flex items-center justify-center relative z-10"></div>
+    `;
+    numberRow = document.getElementById('number-row');
+    feedbackEl = document.getElementById('feedback');
+    startTimer();
+    generateQuestion();
+}
+
+// Animals pool for random mascot rotation
+const animals = [
+    'asset/img/row-1-column-1.jpg',
+    'asset/img/row-1-column-2.jpg',
+    'asset/img/row-1-column-3.jpg',
+    'asset/img/row-1-column-1.jpg',
+    'asset/img/row-2-column-2.jpg',
+    'asset/img/row-2-column-3.jpg',
+];
+
+function pickRandom(arr, n) {
+    const shuffled = [...arr].sort(() => Math.random() - 0.5);
+    return shuffled.slice(0, n);
+}
+
+// ─── Question Generator ───────────────────────────────────────
+
+function generateQuestion() {
+    // Sequence length: 7-8 (min 7 per spec)
+    const seqLen = 7 + Math.floor(Math.random() * 2); // 7..8
+    // Random start: ensure end (start + seqLen - 1) <= 20
+    const maxStart = 20 - seqLen + 1;
+    const start = 1 + Math.floor(Math.random() * maxStart);
+
+    const sequence = [];
+    for (let i = 0; i < seqLen; i++) sequence.push(start + i);
+
+    // Number of blanks: at least 1, at most seqLen - 1 (always show at least 1 number)
+    const maxBlanks = Math.min(seqLen - 1, Math.floor(seqLen * 0.6));
+    const numBlanks = 1 + Math.floor(Math.random() * Math.max(1, maxBlanks));
+
+    // Pick random indices for blanks
+    const indices = Array.from({ length: seqLen }, (_, i) => i);
+    const blankIndices = pickRandom(indices, numBlanks).sort((a, b) => a - b);
+
+    state.currentSequence = sequence;
+    state.blanks = blankIndices;
+    state.answers = blankIndices.map(i => sequence[i]);
+    state.inputRefs = [];
+    state.isChecking = false;
+
+    state.questionNum++;
+    questionNumEl.textContent = `${state.questionNum}/${MAX_QUESTIONS}`;
+
+    renderQuestion();
+}
+
+// ─── Render ───────────────────────────────────────────────────
+
+function renderQuestion() {
+    numberRow.innerHTML = '';
+    feedbackEl.innerHTML = '';
+    gameCard.classList.remove('animate-shake');
+
+    // Cycle through 6 available animal images for all positions
+    const shuffledAnimals = [...animals].sort(() => Math.random() - 0.5);
+
+    state.currentSequence.forEach((num, idx) => {
+        // Every block (input or number) gets a wrapper with an animal hat
+        const wrapper = document.createElement('div');
+        wrapper.className = 'flex flex-col items-center animate-bounce-in';
+        wrapper.style.animationDelay = `${idx * 0.08}s`;
+
+        // Animal hat
+        const hat = document.createElement('img');
+        hat.src = shuffledAnimals[idx % shuffledAnimals.length];
+        hat.alt = 'mascot';
+        hat.className = 'w-7 h-7 md:w-12 md:h-12 object-contain -mb-1';
+        hat.setAttribute('aria-hidden', 'true');
+        wrapper.appendChild(hat);
+
+        if (state.blanks.includes(idx)) {
+            // Create input
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.inputMode = 'numeric';
+            input.min = '1';
+            input.max = '20';
+            input.className = 'w-8 h-8 md:w-16 md:h-16 text-center text-sm md:text-2xl font-bold rounded-lg md:rounded-xl border-2 md:border-4 border-dashed border-blue-300 bg-blue-50 text-blue-600 transition-all duration-200 focus:border-blue-500 focus:bg-blue-100';
+            input.setAttribute('data-index', idx);
+            input.setAttribute('aria-label', `Angka hilang di posisi ${idx + 1}`);
+
+            // Auto-focus first input
+            if (state.inputRefs.length === 0) {
+                setTimeout(() => input.focus(), 100);
+            }
+
+            state.inputRefs.push(input);
+            wrapper.appendChild(input);
+        } else {
+            // Show number as block
+            const block = document.createElement('div');
+            block.className = 'w-8 h-8 md:w-16 md:h-16 flex items-center justify-center text-sm md:text-2xl font-bold rounded-lg md:rounded-xl text-white shadow-md';
+
+            // Color palette for number blocks
+            const colors = ['bg-pink-400', 'bg-purple-400', 'bg-candy-orange', 'bg-green-400', 'bg-blue-400', 'bg-red-400'];
+            block.classList.add(colors[idx % colors.length]);
+            block.textContent = num;
+            wrapper.appendChild(block);
+        }
+
+        numberRow.appendChild(wrapper);
+    });
+
+    // Wire up auto-check: when all inputs filled, validate
+    state.inputRefs.forEach(input => {
+        input.addEventListener('focus', () => input.select());
+        input.addEventListener('input', () => {
+            // Allow only digits, strip non-numeric
+            input.value = input.value.replace(/[^0-9]/g, '').slice(0, 2);
+            checkIfReady();
+        });
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                checkIfReady();
+            }
+        });
+    });
+}
+
+function checkIfReady() {
+    if (state.isChecking) return;
+    // Only validate when every input has enough digits to match its answer
+    const allReady = state.inputRefs.every((input, i) => {
+        const val = input.value.trim();
+        const expectedDigits = String(state.answers[i]).length;
+        return val.length >= expectedDigits;
+    });
+    if (allReady) {
+        validateAnswers();
+    }
+}
+
+// ─── Validation ───────────────────────────────────────────────
+
+function validateAnswers() {
+    state.isChecking = true;
+    let allCorrect = true;
+
+    state.inputRefs.forEach((input, i) => {
+        const userVal = parseInt(input.value, 10);
+        const correctVal = state.answers[i];
+
+        if (userVal === correctVal) {
+            // Green success
+            input.className = input.className
+                .replace('border-blue-300 bg-blue-50 text-blue-600', 'border-green-400 bg-green-100 text-green-600');
+            input.classList.add('animate-pop');
+            input.disabled = true;
+        } else {
+            // Wrong
+            allCorrect = false;
+            input.className = input.className
+                .replace('border-blue-300 bg-blue-50 text-blue-600', 'border-orange-300 bg-orange-100 text-orange-500');
+            input.classList.add('animate-shake');
+        }
+    });
+
+    if (allCorrect) {
+        onCorrect();
+    } else {
+        onWrong();
+    }
+}
+
+function onCorrect() {
+    state.score++;
+    scoreEl.textContent = state.score;
+    scoreEl.classList.add('animate-pop');
+    setTimeout(() => scoreEl.classList.remove('animate-pop'), 300);
+
+    playCorrect();
+    showFeedback(true);
+    spawnConfetti();
+
+    // Check if game complete
+    if (state.questionNum >= MAX_QUESTIONS) {
+        setTimeout(() => showVictory(), 1200);
+        return;
+    }
+
+    // Next question after delay
+    setTimeout(() => {
+        generateQuestion();
+    }, 1400);
+}
+
+function onWrong() {
+    playWrong();
+    showFeedback(false);
+    gameCard.classList.add('animate-shake');
+
+    // Reset wrong inputs after a moment so child can retry
+    setTimeout(() => {
+        state.inputRefs.forEach(input => {
+            if (input.disabled) return; // skip correct ones
+            input.value = '';
+            input.className = input.className
+                .replace('border-orange-300 bg-orange-100 text-orange-500', 'border-blue-300 bg-blue-50 text-blue-600');
+            input.classList.remove('animate-shake');
+        });
+        state.isChecking = false;
+        // Focus first empty input
+        const firstEmpty = state.inputRefs.find(i => !i.disabled);
+        if (firstEmpty) firstEmpty.focus();
+    }, 800);
+}
+
+function showFeedback(isCorrect) {
+    if (isCorrect) {
+        const messages = ['Hebat! &#127775;', 'Benar! &#128077;', 'Pintar! &#127942;', 'Luar biasa! &#128077;', 'Jago! &#127775;'];
+        const msg = messages[Math.floor(Math.random() * messages.length)];
+        feedbackEl.innerHTML = `
+            <div class="animate-bounce-in">
+                <span class="text-2xl md:text-3xl font-bold text-green-500">${msg}</span>
+            </div>`;
+    } else {
+        feedbackEl.innerHTML = `
+            <div class="animate-bounce-in">
+                <span class="text-xl md:text-2xl font-bold text-orange-400">Coba lagi ya! &#128522;</span>
+            </div>`;
+    }
+}
+
+// ─── Confetti ─────────────────────────────────────────────────
+
+function spawnConfetti() {
+    const colors = ['#ff6b9d', '#c44dff', '#4dc9ff', '#51cf66', '#ffd43b', '#ff922b'];
+    for (let i = 0; i < 24; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'confetti-piece';
+        piece.style.left = Math.random() * 100 + 'vw';
+        piece.style.top = '-10px';
+        piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+        piece.style.animationDuration = (1.5 + Math.random()) + 's';
+        piece.style.animationDelay = (Math.random() * 0.5) + 's';
+        piece.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+        piece.style.width = (8 + Math.random() * 10) + 'px';
+        piece.style.height = (8 + Math.random() * 10) + 'px';
+        document.body.appendChild(piece);
+        setTimeout(() => piece.remove(), 3000);
+    }
+}
+
+// ─── Victory Screen ──────────────────────────────────────────
+
+function showVictory() {
+    state.isGameOver = true;
+    stopTimer();
+    playFinish();
+    // Extra confetti burst
+    spawnConfetti();
+    setTimeout(() => spawnConfetti(), 400);
+    setTimeout(() => spawnConfetti(), 800);
+
+    // Pick 3 random animals for celebration
+    const celebrationAnimals = pickRandom(animals, 3);
+
+    numberRow.innerHTML = '';
+    feedbackEl.innerHTML = '';
+
+    gameCard.innerHTML = `
+        <div class="absolute -top-4 -right-4 w-20 h-20 bg-yellow-200 rounded-full opacity-40"></div>
+        <div class="absolute -bottom-6 -left-6 w-24 h-24 bg-pink-200 rounded-full opacity-40"></div>
+        <div class="relative z-10 flex flex-col items-center text-center py-4">
+            <div class="text-6xl mb-2 animate-star-spin">&#127942;</div>
+            <h2 class="text-3xl md:text-4xl font-bold text-purple-500 mb-2">Selamat!</h2>
+            <p class="text-xl md:text-2xl text-gray-600 mb-4">Kamu sudah menyelesaikan semua soal!</p>
+            <div class="flex items-center gap-4 mb-6 flex-wrap justify-center">
+                <div class="flex items-center gap-2 bg-yellow-100 rounded-full px-5 py-2 shadow-md">
+                    <span class="text-2xl">&#11088;</span>
+                    <span class="text-2xl font-bold text-yellow-500">${state.score}</span>
+                    <span class="text-base text-gray-500">/ ${MAX_QUESTIONS}</span>
+                </div>
+                <div class="flex items-center gap-2 bg-blue-100 rounded-full px-5 py-2 shadow-md">
+                    <span class="text-2xl">&#9201;</span>
+                    <span class="text-2xl font-bold text-blue-500">${formatTime(state.timerSeconds)}</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 mb-6">
+                <img src="${celebrationAnimals[0]}" class="w-14 h-14 object-contain animate-float" style="animation-delay:0s" alt="">
+                <img src="${celebrationAnimals[1]}" class="w-14 h-14 object-contain animate-float" style="animation-delay:0.5s" alt="">
+                <img src="${celebrationAnimals[2]}" class="w-14 h-14 object-contain animate-float" style="animation-delay:1s" alt="">
+            </div>
+            <button id="btn-replay" class="bg-purple-400 hover:bg-purple-500 text-white text-xl font-bold py-3 px-8 rounded-full shadow-lg transition-all duration-200 active:scale-95">
+                Main Lagi! &#128260;
+            </button>
+        </div>
+    `;
+
+    document.getElementById('btn-replay').addEventListener('click', resetGame);
+}
+
+function resetGame() {
+    state.score = 0;
+    state.questionNum = 0;
+    state.isGameOver = false;
+    state.isChecking = false;
+    stopTimer();
+    state.timerSeconds = 0;
+    bgMusic.currentTime = 0;
+    bgMusic.volume = 0.15;
+    scoreEl.textContent = '0';
+    timerEl.textContent = '00:00';
+    questionNumEl.textContent = '1';
+    showStartScreen();
+}
+
+// ─── Init ─────────────────────────────────────────────────────
+
+showStartScreen();
