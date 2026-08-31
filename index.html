@@ -9,7 +9,7 @@
     <meta http-equiv="Expires" content="0">
     <title>Ayo Susun Angka!</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="js/game.js?v=3" defer></script>
+    <script src="js/game.js?v=6" defer></script>
     <script>
         tailwind.config = {
             theme: {
@@ -174,6 +174,27 @@
         input[type=number] {
             -moz-appearance: textfield;
         }
+
+        .drop-slot {
+            caret-color: transparent;
+        }
+        .drop-slot:focus {
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(77, 201, 255, 0.4);
+        }
+
+        .mascot-choice {
+            border-width: 3px;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .drag-hover {
+            box-shadow: 0 0 0 4px rgba(255, 107, 157, 0.6) !important;
+            border-color: #ff6b9d !important;
+            background-color: #fff0f5 !important;
+            transform: scale(1.1);
+            transition: all 0.15s ease;
+        }
     </style>
 </head>
 
@@ -261,14 +282,9 @@
             </div>
         </div>
 
-        <!-- Mascot area (bottom center) -->
-        <div id="mascot-area" class="mt-6 flex items-center justify-center gap-4">
-            <img id="mascot-1" src="asset/img/row-1-column-3.jpg" alt="elephant"
-                class="w-14 h-14 md:w-20 md:h-20 object-contain drop-shadow-md">
-            <img id="mascot-2" src="asset/img/row-1-column-1.jpg" alt="owl"
-                class="w-14 h-14 md:w-20 md:h-20 object-contain drop-shadow-md">
-            <img id="mascot-3" src="asset/img/row-1-column-1.jpg" alt="owl"
-                class="w-14 h-14 md:w-20 md:h-20 object-contain drop-shadow-md">
+        <!-- Mascot area - Answer choices (bottom center) -->
+        <div id="mascot-area" class="mt-6 flex items-center justify-center gap-3 flex-wrap">
+            <!-- Dynamically populated with answer choice buttons by JS -->
         </div>
     </div>
 

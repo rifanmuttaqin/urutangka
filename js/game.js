@@ -120,6 +120,8 @@ const state = {
     blanks: [],            // indices that are blanks
     answers: [],           // correct answers for blanks
     inputRefs: [],         // DOM input references
+    choices: [],           // answer choices for mascot area
+    focusedInputIndex: -1, // index of currently focused input
     isChecking: false,     // prevent double-fire
     isGameOver: false,     // victory state
     timerSeconds: 0,       // elapsed seconds
@@ -156,6 +158,7 @@ function playOpening() {
 // DOM refs
 let numberRow = document.getElementById('number-row');
 let feedbackEl = document.getElementById('feedback');
+let mascotArea = document.getElementById('mascot-area');
 const scoreEl = document.getElementById('score');
 const questionNumEl = document.getElementById('question-num');
 const timerEl = document.getElementById('timer');
@@ -186,6 +189,7 @@ function stopTimer() {
 function showStartScreen() {
     numberRow.innerHTML = '';
     feedbackEl.innerHTML = '';
+    if (mascotArea) mascotArea.innerHTML = '';
     gameCard.innerHTML = `
         <div class="absolute -top-4 -right-4 w-20 h-20 bg-yellow-200 rounded-full opacity-40"></div>
         <div class="absolute -bottom-6 -left-6 w-24 h-24 bg-pink-200 rounded-full opacity-40"></div>
@@ -211,13 +215,14 @@ function startGame() {
         <div class="absolute -top-4 -right-4 w-20 h-20 bg-yellow-200 rounded-full opacity-40"></div>
         <div class="absolute -bottom-6 -left-6 w-24 h-24 bg-pink-200 rounded-full opacity-40"></div>
         <div class="text-center mb-6 relative z-10">
-            <p id="instruction" class="text-lg md:text-2xl text-gray-600 font-semibold">Lengkapi angka yang hilang!</p>
+            <p id="instruction" class="text-lg md:text-2xl text-gray-600 font-semibold">Geser angka ke kotak yang kosong!</p>
         </div>
         <div id="number-row" class="flex flex-nowrap items-center justify-center gap-1 md:gap-3 mb-6 relative z-10"></div>
         <div id="feedback" class="text-center h-14 flex items-center justify-center relative z-10"></div>
     `;
     numberRow = document.getElementById('number-row');
     feedbackEl = document.getElementById('feedback');
+    mascotArea = document.getElementById('mascot-area');
     startTimer();
     generateQuestion();
 }
@@ -235,6 +240,216 @@ const animals = [
 function pickRandom(arr, n) {
     const shuffled = [...arr].sort(() => Math.random() - 0.5);
     return shuffled.slice(0, n);
+}
+
+function generateChoices() {
+    const correctAnswers = [...state.answers];
+    const usedNumbers = new Set(state.currentSequence);
+    const distractors = [];
+
+    // Generate distractor numbers (not in current sequence, within 1-20)
+    const available = [];
+    for (let n = 1; n <= 20; n++) {
+        if (!usedNumbers.has(n) && !correctAnswers.includes(n)) {
+            available.push(n);
+        }
+    }
+
+    // Add enough distractors to have a good set of choices
+    const numDistractors = Math.min(available.length, Math.max(2, 4 - correctAnswers.length));
+    const chosenDistractors = pickRandom(available, numDistractors);
+
+    // Combine correct answers and distractors, then shuffle
+    state.choices = [...correctAnswers, ...chosenDistractors].sort(() => Math.random() - 0.5);
+}
+
+function renderChoices() {
+    mascotArea.innerHTML = '';
+
+    state.choices.forEach((num, idx) => {
+        const btn = document.createElement('div');
+        btn.className = 'mascot-choice relative flex flex-col items-center justify-center w-16 h-16 md:w-20 md:h-20 rounded-2xl bg-white border-3 border-purple-300 shadow-lg cursor-grab select-none touch-none';
+        btn.setAttribute('data-value', num);
+        btn.setAttribute('aria-label', `Geser angka ${num}`);
+
+        // Animal mascot background
+        const animalIdx = idx % animals.length;
+        const animalImg = document.createElement('img');
+        animalImg.src = animals[animalIdx];
+        animalImg.alt = '';
+        animalImg.className = 'absolute inset-0 w-full h-full object-contain opacity-15 pointer-events-none rounded-2xl';
+        btn.appendChild(animalImg);
+
+        // Number text
+        const numSpan = document.createElement('span');
+        numSpan.className = 'relative z-10 text-xl md:text-3xl font-bold text-purple-600 pointer-events-none';
+        numSpan.textContent = num;
+        btn.appendChild(numSpan);
+
+        // Drag hint arrow
+        const arrow = document.createElement('span');
+        arrow.className = 'absolute -top-1 -right-1 text-xs bg-pink-400 text-white rounded-full w-5 h-5 flex items-center justify-center pointer-events-none opacity-70';
+        arrow.innerHTML = '&#8593;';
+        btn.appendChild(arrow);
+
+        // Touch drag
+        btn.addEventListener('touchstart', (e) => startDrag(e, num, btn), { passive: false });
+
+        // Mouse drag
+        btn.addEventListener('mousedown', (e) => startDrag(e, num, btn));
+
+        mascotArea.appendChild(btn);
+    });
+
+    // Drag hint
+    const hint = document.createElement('p');
+    hint.className = 'w-full text-center text-sm md:text-base font-bold text-purple-500 mt-2 bg-white/90 backdrop-blur-sm rounded-full px-4 py-1.5 shadow-md pointer-events-none';
+    hint.textContent = 'Geser ke atas ke kotak soal';
+    mascotArea.appendChild(hint);
+}
+
+// ─── Drag and Drop System ─────────────────────────────────────
+
+let dragState = {
+    active: false,
+    value: null,
+    clone: null,
+    sourceBtn: null,
+    hoveredInput: null,
+};
+
+function startDrag(e, num, btn) {
+    if (state.isChecking || state.isGameOver) return;
+    e.preventDefault();
+
+    const pos = getEventPos(e);
+
+    dragState.active = true;
+    dragState.value = num;
+    dragState.sourceBtn = btn;
+
+    // Create visual clone
+    const clone = btn.cloneNode(true);
+    clone.className = clone.className.replace('cursor-grab', 'cursor-grabbing');
+    clone.style.position = 'fixed';
+    clone.style.zIndex = '9999';
+    clone.style.pointerEvents = 'none';
+    clone.style.transition = 'none';
+    clone.style.transform = 'scale(1.15)';
+    clone.style.boxShadow = '0 8px 25px rgba(0,0,0,0.3)';
+    clone.style.borderColor = '#ff6b9d';
+    clone.style.left = (pos.x - 32) + 'px';
+    clone.style.top = (pos.y - 32) + 'px';
+    document.body.appendChild(clone);
+    dragState.clone = clone;
+
+    // Dim source button
+    btn.style.opacity = '0.4';
+
+    // Add move/end listeners
+    if (e.type === 'touchstart') {
+        document.addEventListener('touchmove', onDragMove, { passive: false });
+        document.addEventListener('touchend', onDragEnd);
+        document.addEventListener('touchcancel', onDragCancel);
+    } else {
+        document.addEventListener('mousemove', onDragMove);
+        document.addEventListener('mouseup', onDragEnd);
+    }
+}
+
+function onDragMove(e) {
+    if (!dragState.active) return;
+    e.preventDefault();
+
+    const pos = getEventPos(e);
+
+    // Move clone
+    dragState.clone.style.left = (pos.x - 32) + 'px';
+    dragState.clone.style.top = (pos.y - 32) + 'px';
+
+    // Highlight input under finger/cursor
+    const target = document.elementFromPoint(pos.x, pos.y);
+    clearHoverHighlight();
+
+    if (target && target.tagName === 'INPUT' && state.inputRefs.includes(target) && !target.disabled) {
+        target.classList.add('drag-hover');
+        dragState.hoveredInput = target;
+    } else {
+        dragState.hoveredInput = null;
+    }
+}
+
+function onDragEnd(e) {
+    if (!dragState.active) return;
+
+    const pos = getEventPos(e);
+    const target = document.elementFromPoint(pos.x, pos.y);
+
+    // Check if dropped on an input
+    let dropTarget = null;
+    if (target && target.tagName === 'INPUT' && state.inputRefs.includes(target) && !target.disabled) {
+        dropTarget = target;
+    } else if (dragState.hoveredInput && !dragState.hoveredInput.disabled) {
+        dropTarget = dragState.hoveredInput;
+    }
+
+    if (dropTarget) {
+        // Fill the input
+        dropTarget.value = dragState.value;
+        dropTarget.focus();
+        state.focusedInputIndex = state.inputRefs.indexOf(dropTarget);
+
+        // Animate the input
+        dropTarget.classList.add('animate-pop');
+        setTimeout(() => dropTarget.classList.remove('animate-pop'), 300);
+
+        // Check if all ready
+        checkIfReady();
+    }
+
+    cleanupDrag();
+}
+
+function onDragCancel() {
+    cleanupDrag();
+}
+
+function cleanupDrag() {
+    clearHoverHighlight();
+
+    if (dragState.clone) {
+        dragState.clone.remove();
+    }
+    if (dragState.sourceBtn) {
+        dragState.sourceBtn.style.opacity = '1';
+    }
+
+    dragState.active = false;
+    dragState.value = null;
+    dragState.clone = null;
+    dragState.sourceBtn = null;
+    dragState.hoveredInput = null;
+
+    // Remove listeners
+    document.removeEventListener('touchmove', onDragMove);
+    document.removeEventListener('touchend', onDragEnd);
+    document.removeEventListener('touchcancel', onDragCancel);
+    document.removeEventListener('mousemove', onDragMove);
+    document.removeEventListener('mouseup', onDragEnd);
+}
+
+function clearHoverHighlight() {
+    state.inputRefs.forEach(input => input.classList.remove('drag-hover'));
+}
+
+function getEventPos(e) {
+    if (e.touches && e.touches.length > 0) {
+        return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    }
+    if (e.changedTouches && e.changedTouches.length > 0) {
+        return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
+    }
+    return { x: e.clientX, y: e.clientY };
 }
 
 // ─── Question Generator ───────────────────────────────────────
@@ -261,12 +476,15 @@ function generateQuestion() {
     state.blanks = blankIndices;
     state.answers = blankIndices.map(i => sequence[i]);
     state.inputRefs = [];
+    state.focusedInputIndex = -1;
     state.isChecking = false;
 
     state.questionNum++;
     questionNumEl.textContent = `${state.questionNum}/${MAX_QUESTIONS}`;
 
+    generateChoices();
     renderQuestion();
+    renderChoices();
 }
 
 // ─── Render ───────────────────────────────────────────────────
@@ -294,20 +512,13 @@ function renderQuestion() {
         wrapper.appendChild(hat);
 
         if (state.blanks.includes(idx)) {
-            // Create input
+            // Create drop slot (read-only, filled only by drag)
             const input = document.createElement('input');
-            input.type = 'number';
-            input.inputMode = 'numeric';
-            input.min = '1';
-            input.max = '20';
-            input.className = 'w-8 h-8 md:w-16 md:h-16 text-center text-sm md:text-2xl font-bold rounded-lg md:rounded-xl border-2 md:border-4 border-dashed border-blue-300 bg-blue-50 text-blue-600 transition-all duration-200 focus:border-blue-500 focus:bg-blue-100';
+            input.type = 'text';
+            input.readOnly = true;
+            input.className = 'drop-slot w-8 h-8 md:w-16 md:h-16 text-center text-sm md:text-2xl font-bold rounded-lg md:rounded-xl border-2 md:border-4 border-dashed border-blue-300 bg-blue-50 text-blue-600 transition-all duration-200 cursor-default';
             input.setAttribute('data-index', idx);
             input.setAttribute('aria-label', `Angka hilang di posisi ${idx + 1}`);
-
-            // Auto-focus first input
-            if (state.inputRefs.length === 0) {
-                setTimeout(() => input.focus(), 100);
-            }
 
             state.inputRefs.push(input);
             wrapper.appendChild(input);
@@ -326,19 +537,10 @@ function renderQuestion() {
         numberRow.appendChild(wrapper);
     });
 
-    // Wire up auto-check: when all inputs filled, validate
-    state.inputRefs.forEach(input => {
-        input.addEventListener('focus', () => input.select());
-        input.addEventListener('input', () => {
-            // Allow only digits, strip non-numeric
-            input.value = input.value.replace(/[^0-9]/g, '').slice(0, 2);
-            checkIfReady();
-        });
-        input.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                checkIfReady();
-            }
+    // Track focus on slots for drag targeting
+    state.inputRefs.forEach((input, i) => {
+        input.addEventListener('focus', () => {
+            state.focusedInputIndex = i;
         });
     });
 }
@@ -486,6 +688,7 @@ function showVictory() {
 
     numberRow.innerHTML = '';
     feedbackEl.innerHTML = '';
+    if (mascotArea) mascotArea.innerHTML = '';
 
     gameCard.innerHTML = `
         <div class="absolute -top-4 -right-4 w-20 h-20 bg-yellow-200 rounded-full opacity-40"></div>
@@ -524,6 +727,7 @@ function resetGame() {
     state.questionNum = 0;
     state.isGameOver = false;
     state.isChecking = false;
+    state.focusedInputIndex = -1;
     stopTimer();
     state.timerSeconds = 0;
     bgMusic.currentTime = 0;
@@ -531,6 +735,8 @@ function resetGame() {
     scoreEl.textContent = '0';
     timerEl.textContent = '00:00';
     questionNumEl.textContent = '1';
+    // Clear mascot area
+    if (mascotArea) mascotArea.innerHTML = '';
     // Hide stop button
     const stopBtn = document.getElementById('btn-end-game');
     if (stopBtn) stopBtn.classList.add('hidden');
