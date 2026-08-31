@@ -1,13 +1,14 @@
 FROM nginx:alpine
 
-# Copy static files to nginx html directory
 COPY . /usr/share/nginx/html
 
-# Remove unnecessary files from the image
 RUN rm -f /usr/share/nginx/html/Dockerfile \
     /usr/share/nginx/html/docker-compose.yml \
     /usr/share/nginx/html/.dockerignore \
-    /usr/share/nginx/html/SPEK.MD
+    /usr/share/nginx/html/SPEK.MD \
+    /usr/share/nginx/html/nginx.conf
+
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 80
 
