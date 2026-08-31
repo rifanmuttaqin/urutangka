@@ -3,4 +3,8 @@ services:
     build: .
     ports:
       - "8080:80"
+    volumes:
+      - ./index.html:/usr/share/nginx/html/index.html
+      - ./js:/usr/share/nginx/html/js
+      - ./asset:/usr/share/nginx/html/asset
     restart: unless-stopped

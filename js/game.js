@@ -1,3 +1,116 @@
+// ─── Global Functions (defined first for onclick handlers) ─────
+
+function toggleFullscreen() {
+    console.log('toggleFullscreen called');
+    try {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(err => {
+                console.error('Fullscreen request failed:', err);
+            });
+        } else {
+            document.exitFullscreen();
+        }
+    } catch (err) {
+        console.error('Fullscreen error:', err);
+    }
+}
+
+function showEndGamePopup() {
+    console.log('showEndGamePopup called');
+    try {
+        if (typeof sfxEndGame !== 'undefined') {
+            sfxEndGame.currentTime = 0;
+            sfxEndGame.play();
+        }
+    } catch (_) {}
+
+    const modal = document.getElementById('end-game-modal');
+    if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+}
+
+function cancelEndGame() {
+    console.log('cancelEndGame called');
+    const modal = document.getElementById('end-game-modal');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+}
+
+function confirmEndGame() {
+    console.log('confirmEndGame called');
+    const modal = document.getElementById('end-game-modal');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+
+    // Hide stop button
+    const stopBtn = document.getElementById('btn-end-game');
+    if (stopBtn) stopBtn.classList.add('hidden');
+
+    if (typeof state !== 'undefined') {
+        state.isGameOver = true;
+        if (typeof stopTimer === 'function') stopTimer();
+    }
+
+    try {
+        if (typeof bgMusic !== 'undefined') bgMusic.volume = 0;
+        if (typeof sfxFinalScore !== 'undefined') {
+            sfxFinalScore.currentTime = 0;
+            sfxFinalScore.play();
+        }
+    } catch (_) {}
+
+    showScoreModal();
+}
+
+function showScoreModal() {
+    console.log('showScoreModal called');
+    const finalScoreEl = document.getElementById('final-score');
+    const finalTimeEl = document.getElementById('final-time');
+
+    if (finalScoreEl && typeof state !== 'undefined') {
+        finalScoreEl.textContent = state.score;
+    }
+    if (finalTimeEl && typeof state !== 'undefined') {
+        finalTimeEl.textContent = typeof formatTime === 'function' ? formatTime(state.timerSeconds) : '00:00';
+    }
+
+    const modal = document.getElementById('score-modal');
+    if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    if (typeof spawnConfetti === 'function') {
+        spawnConfetti();
+        setTimeout(() => spawnConfetti(), 400);
+    }
+}
+
+function closeScoreModal() {
+    console.log('closeScoreModal called');
+    const modal = document.getElementById('score-modal');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+
+    if (typeof resetGame === 'function') resetGame();
+}
+
+// Attach to window immediately
+window.toggleFullscreen = toggleFullscreen;
+window.showEndGamePopup = showEndGamePopup;
+window.cancelEndGame = cancelEndGame;
+window.confirmEndGame = confirmEndGame;
+window.showScoreModal = showScoreModal;
+window.closeScoreModal = closeScoreModal;
+
 // Game State
 const MAX_QUESTIONS = 20;
 const state = {
@@ -18,6 +131,8 @@ const sfxCorrect = [new Audio('asset/music/berhasil_1.mp3'), new Audio('asset/mu
 const sfxWrong = new Audio('asset/music/salah_jawab.mp3');
 const sfxFinish = new Audio('asset/music/berhasil_finish.mp3');
 const sfxOpening = new Audio('asset/music/opening.mp3');
+const sfxEndGame = new Audio('asset/music/akhiri_permainan_sekarang.mp3');
+const sfxFinalScore = new Audio('asset/music/nilai_akhir_dikumpulkan.mp3');
 const bgMusic = new Audio('asset/music/backsong.mp3');
 bgMusic.loop = true;
 bgMusic.volume = 0.15;
@@ -88,6 +203,9 @@ function showStartScreen() {
 
 function startGame() {
     playOpening();
+    // Show stop button when game starts
+    const stopBtn = document.getElementById('btn-end-game');
+    if (stopBtn) stopBtn.classList.remove('hidden');
     // Rebuild game card inner HTML to game structure
     gameCard.innerHTML = `
         <div class="absolute -top-4 -right-4 w-20 h-20 bg-yellow-200 rounded-full opacity-40"></div>
@@ -355,6 +473,9 @@ function showVictory() {
     state.isGameOver = true;
     stopTimer();
     playFinish();
+    // Hide stop button
+    const stopBtn = document.getElementById('btn-end-game');
+    if (stopBtn) stopBtn.classList.add('hidden');
     // Extra confetti burst
     spawnConfetti();
     setTimeout(() => spawnConfetti(), 400);
@@ -410,9 +531,54 @@ function resetGame() {
     scoreEl.textContent = '0';
     timerEl.textContent = '00:00';
     questionNumEl.textContent = '1';
+    // Hide stop button
+    const stopBtn = document.getElementById('btn-end-game');
+    if (stopBtn) stopBtn.classList.add('hidden');
     showStartScreen();
 }
 
 // ─── Init ─────────────────────────────────────────────────────
 
-showStartScreen();
+// Initialize event listeners for buttons
+function initEventListeners() {
+    // Fullscreen button
+    const fullscreenBtn = document.getElementById('btn-fullscreen');
+    if (fullscreenBtn) {
+        fullscreenBtn.addEventListener('click', toggleFullscreen);
+    }
+
+    // Stop game button
+    const stopBtn = document.getElementById('btn-end-game');
+    if (stopBtn) {
+        stopBtn.addEventListener('click', showEndGamePopup);
+    }
+
+    // Confirm end game button
+    const confirmBtn = document.getElementById('btn-confirm-end');
+    if (confirmBtn) {
+        confirmBtn.addEventListener('click', confirmEndGame);
+    }
+
+    // Cancel end game button
+    const cancelBtn = document.getElementById('btn-cancel-end');
+    if (cancelBtn) {
+        cancelBtn.addEventListener('click', cancelEndGame);
+    }
+
+    // Close score modal button
+    const closeScoreBtn = document.getElementById('btn-close-score');
+    if (closeScoreBtn) {
+        closeScoreBtn.addEventListener('click', closeScoreModal);
+    }
+}
+
+// Wait for DOM to be ready
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+        initEventListeners();
+        showStartScreen();
+    });
+} else {
+    initEventListeners();
+    showStartScreen();
+}
